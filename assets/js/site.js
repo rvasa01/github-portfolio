@@ -445,9 +445,9 @@
       // world layouts: wide (side by side) and tall (services above the host)
       function layout(narrow) {
         if (!narrow) {
-          const host = { x: 20, y: 40, w: 520, h: 440 };
-          return { W: 1000, H: 500, host, hyp: { x: 40, y: 92, w: 112, h: 368 }, vm: { x: 176, y: 92, w: 344, h: 282 },
-            chip: { x: 290, y: 400, w: 120, h: 56 }, att: { x: 680, y: 30, w: 300, h: 190 }, kv: { x: 680, y: 280, w: 300, h: 200 }, wide: true };
+          const host = { x: 20, y: 40, w: 570, h: 440 };
+          return { W: 1000, H: 500, host, hyp: { x: 40, y: 92, w: 124, h: 368 }, vm: { x: 186, y: 92, w: 384, h: 282 },
+            chip: { x: 318, y: 400, w: 120, h: 56 }, att: { x: 700, y: 30, w: 285, h: 190 }, kv: { x: 700, y: 280, w: 285, h: 200 }, wide: true };
         }
         const host = { x: 20, y: 250, w: 560, h: 430 };
         return { W: 600, H: 700, host, hyp: { x: 40, y: 300, w: 104, h: 360 }, vm: { x: 162, y: 300, w: 398, h: 270 },
@@ -489,6 +489,15 @@
         ctx.beginPath(); ctx.ellipse(x + w / 2, y + e, w / 2, e, 0, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(x, y + e); ctx.lineTo(x, y + h - e); ctx.ellipse(x + w / 2, y + h - e, w / 2, e, 0, Math.PI, 0, true); ctx.lineTo(x + w, y + e); ctx.stroke();
       }
+      function attacker(ctx, x, y, color) { // a hooded figure behind a laptop
+        ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x - 17, y + 6); ctx.quadraticCurveTo(x - 16, y - 8, x - 7, y - 10);
+        ctx.arc(x, y - 19, 11, Math.PI * 0.72, Math.PI * 0.28 + Math.PI * 2, false);
+        ctx.quadraticCurveTo(x + 16, y - 8, x + 17, y + 6); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y - 18, 6.5, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+        frame(ctx, x - 15, y - 2, 30, 18, { color, fill: C.fill });
+        line(ctx, [[x - 21, y + 18], [x + 21, y + 18]], color, 1.5);
+      }
       function eye(ctx, x, y, s, color) {
         ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath();
         ctx.moveTo(x - s, y); ctx.quadraticCurveTo(x, y - s * 0.75, x + s, y); ctx.quadraticCurveTo(x, y + s * 0.75, x - s, y); ctx.stroke();
@@ -521,12 +530,13 @@
 
           // inside the VM
           const wall = 9, top = vm.y + 40, inner = { x: vm.x + wall + 12, y: top, w: vm.w - 2 * wall - 24, h: vm.y + vm.h - wall - 12 - top };
-          const colW = inner.w * 0.54, barH = (inner.h - 16) / 3;
+          const colW = inner.w * 0.48, barH = (inner.h - 16) / 3;
           const bars = ["Guest OS", "Paravisor", "Firmware"].map((name, k) => ({ name, x: inner.x, y: inner.y + k * (barH + 8), w: colW, h: barH }));
           const rx = inner.x + colW + 18, rw = inner.x + inner.w - rx;
           const tpm = { x: rx + rw / 2 - 34, y: inner.y + 8, w: 68, h: 46 };
-          const dw = Math.min(56, (rw - 14) / 2), dh = 62, dy = inner.y + inner.h - dh;
-          const disks = [{ name: "VMGS", x: rx + (rw - 2 * dw - 14) / 2, y: dy }, { name: "OS disk", x: rx + (rw - 2 * dw - 14) / 2 + dw + 14, y: dy }];
+          const dw = Math.min(46, (rw - 20) / 3), dh = 58, dy = inner.y + inner.h - dh, dx0 = rx + (rw - 3 * dw - 20) / 2;
+          // VMGS and the OS disk are locked; VMMD holds the key information that lets keys rotate online
+          const disks = [{ name: "VMGS", x: dx0, y: dy, lock: 0 }, { name: "VMMD", x: dx0 + dw + 10, y: dy, meta: true }, { name: "OS disk", x: dx0 + 2 * (dw + 10), y: dy, lock: 1 }];
 
           // routes between the VM and the services
           let toAtt, toKv;
@@ -573,13 +583,17 @@
           // hypervisor: it can see the host, not inside the VM
           frame(ctx, hyp.x, hyp.y, hyp.w, hyp.h, { fill: C.fill, color: C.hair });
           text(ctx, "Hypervisor", hyp.x + hyp.w / 2, hyp.y + 26, { size: 14, align: "center", color: C.dim });
-          const ex = hyp.x + hyp.w / 2, ey = vm.y + vm.h * 0.45, peek = ph === 4 ? C.red : C.dim;
-          eye(ctx, ex, ey, 20, peek);
-          const wallX = vm.x - 2;
+          // an attacker with full control of the host still can't read the VM
+          const ex = hyp.x + hyp.w / 2, ey = vm.y + vm.h * 0.42, peek = ph === 4 ? C.red : C.dim;
+          attacker(ctx, ex, ey, peek);
+          text(ctx, "attacker", ex, ey + 46, { ...lo, size: 11, align: "center", color: peek });
+          text(ctx, "with host", ex, ey + 62, { ...lo, size: 10, align: "center", color: C.faint });
+          text(ctx, "access", ex, ey + 76, { ...lo, size: 10, align: "center", color: C.faint });
+          text(ctx, "can't see in", ex, ey + 104, { ...lo, size: 10, align: "center", color: peek });
+          const wallX = vm.x - 2, probe = (ck.t % 50) / 50;
           line(ctx, [[ex + 24, ey], [wallX - 6, ey]], peek, 1, [3, 4]);
+          if (ph === 0 || ph === 4) pkt(ctx, lerp(ex + 24, wallX - 9, probe), ey, 5, peek);
           line(ctx, [[wallX - 13, ey - 7], [wallX - 1, ey + 7]], peek, 2); line(ctx, [[wallX - 13, ey + 7], [wallX - 1, ey - 7]], peek, 2);
-          text(ctx, "can't", ex, ey + 46, { ...lo, size: 11, align: "center", color: peek });
-          text(ctx, "see in", ex, ey + 62, { ...lo, size: 11, align: "center", color: peek });
 
           // the confidential VM: its memory is a wall the host can't read through
           frame(ctx, vm.x, vm.y, vm.w, vm.h, { color: C.ink });
@@ -606,11 +620,18 @@
           chipGlyph(ctx, tpm, tpmHot ? C.red : C.ink, tpmHot ? C.hot : C.fill);
           text(ctx, "vTPM", tpm.x + tpm.w / 2, tpm.y + tpm.h / 2 + 1, { size: 14, align: "center", base: "middle" });
           // disks with their locks
-          disks.forEach((d, k) => {
-            const open = opened(k);
+          disks.forEach((d) => {
+            if (d.meta) {
+              const lit = ph === 4 && pp > 0.4;
+              disk(ctx, d.x, d.y, dw, dh, lit ? C.ink : C.line, lit ? C.hot : C.fill);
+              for (let k = 0; k < 3; k++) line(ctx, [[d.x + 10, d.y + dh * 0.42 + k * 7], [d.x + dw - 10 - k * 4, d.y + dh * 0.42 + k * 7]], lit ? C.ink : C.dim);
+              text(ctx, d.name, d.x + dw / 2, d.y - 8, { ...lo, size: 9, align: "center", color: lit ? C.ink : C.dim });
+              return;
+            }
+            const open = opened(d.lock);
             disk(ctx, d.x, d.y, dw, dh, open ? C.ink : C.line, open ? C.hot : C.fill);
             lock(ctx, d.x + dw / 2 - 8, d.y + dh * 0.36, 16, open, open ? C.red : C.dim);
-            text(ctx, d.name, d.x + dw / 2, d.y - 8, { ...lo, size: 10, align: "center", color: open ? C.ink : C.dim });
+            text(ctx, d.name, d.x + dw / 2, d.y - 8, { ...lo, size: 9, align: "center", color: open ? C.ink : C.dim });
           });
 
           // the AMD chip under the VM
@@ -712,7 +733,7 @@
             if (pp > 0.22) label(unwrapped ? "unwrapped" : "only the vTPM can open it", [p[0], p[1]], 30);
           }
           if (ph === 4 && pp >= 0.48 && pp < 0.74) {
-            const k = pp < 0.6 ? 0 : 1, d = disks[k], s0 = [tpm.x + tpm.w / 2, tpm.y + tpm.h + 18];
+            const k = pp < 0.6 ? 0 : 1, d = disks[k ? 2 : 0], s0 = [tpm.x + tpm.w / 2, tpm.y + tpm.h + 18];
             const q = ease(win(pp, 0.48 + k * 0.12 - 0.08, 0.48 + k * 0.12));
             keyGlyph(ctx, lerp(s0[0], d.x + dw / 2 - 9, q), lerp(s0[1], d.y - 22, q), 18, C.red);
           }
