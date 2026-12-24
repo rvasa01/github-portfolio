@@ -99,12 +99,21 @@
       <h2 class="chapter-title" id="work-h">Work</h2>
 
       <div class="slides" data-carousel data-noun="role" aria-label="Work entries">
-      <article class="scene scene-quiet" id="job-microsoft" data-tab="Microsoft" data-label="Microsoft">
+      <article class="scene" id="job-microsoft" data-tab="Microsoft" data-label="Microsoft">
         <p class="dates">Dec 2025 – Present</p>
-        <div class="scene-card">
-          <h3>Software Engineer, Azure Security</h3>
-          <p class="org">Microsoft</p>
-          <p class="now">Current role</p>
+        <div class="scene-body">
+          <div class="scene-card">
+            <h3>Software Engineer, Azure Security</h3>
+            <p class="org">Microsoft, Redmond, WA</p>
+            <p class="now">Current role</p>
+          </div>
+          <ul class="credits">
+            <li>Own the public key infrastructure (PKI) for Confidential Virtual Machine provisioning end to end in Azure's Cloud Provisioning Service (CPS), including certificate enrollment, signing, rotation, and trust-chain validation across regional certificate authorities so the guest can trust the host.</li>
+            <li>Cut secrets-provisioning latency by 50–60% as a core contributor to secret provisioning, delivering secrets to Confidential VMs over a secure guest-host channel backed by TPMs, Trusted Execution Environments, Managed HSM, and secure key release.</li>
+            <li>Develop CPS, the distributed control plane that provisions Confidential VMs across 60+ public Azure regions and 2 pre-production environments under standard safe deployment practices, covering OS and data disk encryption, VM guest state (VMGS) creation and encryption, and key management.</li>
+            <li>Design and deploy highly available microservices on Service Fabric, AKS confidential containers, VM Scale Sets, Service Bus, Key Vault, and Traffic Manager using C#, .NET, PowerShell, and ARM templates.</li>
+            <li>Improve CPS reliability through load and concurrency testing, synthetic monitoring, autoscaling, regional failover, and production incident investigation with Kusto across multi-region deployments.</li>
+          </ul>
         </div>
       </article>
 
