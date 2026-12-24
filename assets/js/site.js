@@ -438,6 +438,179 @@
       };
     },
 
+    // ---------- Confidential VM: attestation-gated key release (public Azure flow) ----------
+    cvm(canvas) {
+      const ck = phases(150, 5);
+      function lock(ctx, x, y, s, open, color) {
+        ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        const lift = open ? s * 0.22 : 0, cy = y + s * 0.42 - lift;
+        ctx.arc(x + s / 2, cy, s * 0.28, Math.PI, 0);
+        ctx.moveTo(x + s * 0.78, cy); ctx.lineTo(x + s * 0.78, y + s * 0.5);
+        if (!open) { ctx.moveTo(x + s * 0.22, cy); ctx.lineTo(x + s * 0.22, y + s * 0.5); }
+        ctx.stroke();
+        ctx.fillStyle = color; ctx.fillRect(Math.round(x + s * 0.12), Math.round(y + s * 0.5), Math.round(s * 0.76), Math.round(s * 0.5));
+      }
+      function key(ctx, x, y, s, color) {
+        ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x + s * 0.25, y, s * 0.22, 0, Math.PI * 2); ctx.stroke();
+        line(ctx, [[x + s * 0.47, y], [x + s, y], [x + s, y + s * 0.22]], color, 1.5);
+        line(ctx, [[x + s * 0.8, y], [x + s * 0.8, y + s * 0.18]], color, 1.5);
+      }
+      function tick(ctx, x, y, s, color) { line(ctx, [[x, y - s * 0.4], [x + s * 0.35, y], [x + s, y - s * 0.8]], color, 1.5); }
+      return {
+        tick: 33, still: 150 * 5 - 2, steps: 5,
+        step: ck.ph, seek: ck.seek,
+        draw() {
+          const { ctx, w, h } = fit(canvas);
+          const ph = ck.ph(), pp = ck.pp();
+          const narrow = w < 560, f = fs(w, 15), m = 14, lbl = narrow ? 10 : 11;
+          const lo = { mono: true, size: lbl };
+          const pick = (opts, max, o) => opts.find((t) => measure(ctx, t, o) <= max) ?? opts[opts.length - 1];
+          const done = (k) => ph > k || (ph === k && pp > 0.98);
+          const vmW = narrow ? w * 0.58 : w * 0.52, sx = narrow ? w * 0.67 : w * 0.64;
+          const hostH = narrow ? Math.max(40, h * 0.15) : Math.max(52, h * 0.15);
+          const vm = { x: m, y: m, w: vmW, h: h - 2 * m - hostH - 12 };
+          const host = { x: m, y: vm.y + vm.h + 12, w: vmW, h: hostH };
+          const sw = w - m - sx, gap = 16;
+          const maa = { x: sx, y: m, w: sw, h: (h - 2 * m - gap) * 0.5 };
+          const kv = { x: sx, y: maa.y + maa.h + gap, w: sw, h: maa.h };
+
+          // the trust boundary: memory encrypted by the hardware
+          frame(ctx, vm.x, vm.y, vm.w, vm.h, { kind: "dashed", color: C.dim });
+          text(ctx, "Confidential VM", vm.x + 12, vm.y + f + 8, { size: f + 1 });
+          const vmSub = pick(["amd sev-snp · memory encrypted", "amd sev-snp", "sev-snp"], vm.w - 36 - measure(ctx, "Confidential VM", { size: f + 1 }), lo);
+          text(ctx, vmSub, vm.x + vm.w - 12, vm.y + f + 6, { ...lo, align: "right", color: C.dim });
+          const top = vm.y + f + 24, inner = vm.y + vm.h - 12 - top;
+          const rowH = inner * (narrow ? 0.6 : 0.58), diskY = top + rowH + 10, diskH = vm.y + vm.h - 12 - diskY;
+          let guest = null, para;
+          if (narrow) para = { x: vm.x + 10, y: top, w: vm.w - 20, h: rowH };
+          else {
+            const gw = (vm.w - 34) * 0.4;
+            guest = { x: vm.x + 12, y: top, w: gw, h: rowH };
+            para = { x: guest.x + gw + 10, y: top, w: vm.w - 34 - gw, h: rowH };
+          }
+
+          // guest OS waits until the keys arrive
+          const running = ph === 4 && pp > 0.7;
+          if (guest) {
+            frame(ctx, guest.x, guest.y, guest.w, guest.h, { color: running ? C.ink : C.line, active: running });
+            text(ctx, "Guest OS", guest.x + 10, guest.y + f + 8, { size: f, color: running ? C.ink : C.dim });
+            text(ctx, pick(running ? ["running", "up"] : ["waiting for keys", "waiting"], guest.w - 20, lo), guest.x + 10, guest.y + f + 26, { ...lo, color: running ? C.red : C.faint });
+            const ly = guest.y + f + 44, n = Math.max(0, Math.floor((guest.y + guest.h - 10 - ly) / 12));
+            for (let k = 0; k < n; k++) {
+              const grow = ph === 4 ? ease((pp - 0.7) * 4 - k * 0.15) : 0;
+              ctx.fillStyle = C.hair; ctx.fillRect(guest.x + 10, ly + k * 12, (guest.w - 20) * (0.5 + 0.4 * ((k * 37) % 10) / 10), 3);
+              if (grow > 0) { ctx.fillStyle = C.dim; ctx.fillRect(guest.x + 10, ly + k * 12, (guest.w - 20) * (0.5 + 0.4 * ((k * 37) % 10) / 10) * grow, 3); }
+            }
+          }
+
+          // paravisor: measured by the hardware; the vTPM lives here
+          frame(ctx, para.x, para.y, para.w, para.h, { active: ph === 0 });
+          text(ctx, "Paravisor", para.x + 10, para.y + f + 8, { size: f });
+          if (ph >= 1 || (ph === 0 && pp > 0.75)) {
+            const st = pick(["signed by amd psp", "signed · psp", "signed"], para.w - 30 - measure(ctx, "Paravisor", { size: f }), lo);
+            text(ctx, st, para.x + para.w - 10, para.y + f + 6, { ...lo, align: "right", color: ph === 0 ? C.red : C.dim });
+          }
+          const tpmH = Math.max(f + 14, Math.min(para.h * 0.32, f + 22));
+          const tpm = { x: para.x + 10, y: para.y + para.h - 10 - tpmH, w: para.w - 20, h: tpmH };
+          const rows = narrow ? ["firmware", "paravisor"] : ["uefi firmware", "paravisor", "boot settings"];
+          const r0 = para.y + f + 22, rh = Math.min(22, (tpm.y - 6 - r0) / rows.length);
+          if (rh >= 10) rows.forEach((name, k) => {
+            const y = r0 + k * rh, g = ph === 0 ? ease(pp * 1.6 - k * 0.22) : 1;
+            const nw = narrow ? 0 : Math.min(para.w * 0.42, measure(ctx, "uefi firmware", { ...lo, size: 10 }) + 10);
+            if (!narrow && rh >= 14) text(ctx, name, para.x + 10, y + 8, { mono: true, size: 10, color: C.dim });
+            const bx = para.x + 10 + nw, bw = para.w - 20 - nw;
+            frame(ctx, bx, y + 2, bw, 5, { color: C.hair });
+            if (g > 0) { ctx.fillStyle = ph === 0 ? C.red : C.dim; ctx.fillRect(bx + 1, y + 3, (bw - 2) * g, 4); }
+          });
+          const unwrap = ph === 4 && pp < 0.5;
+          frame(ctx, tpm.x, tpm.y, tpm.w, tpm.h, { fill: C.fill, color: unwrap ? C.ink : C.line, active: unwrap });
+          text(ctx, "vTPM", tpm.x + 8, tpm.y + tpm.h / 2 + 1, { size: f - 1, base: "middle" });
+          const tpmSub = ph === 4 ? ["key unwrapped", "unwrapped"] : ["holds the wrapping key", "wrapping key", "key"];
+          text(ctx, pick(tpmSub, tpm.w - 22 - measure(ctx, "vTPM", { size: f - 1 }), lo), tpm.x + tpm.w - 8, tpm.y + tpm.h / 2 + 1, { ...lo, align: "right", base: "middle", color: ph === 4 ? C.red : C.faint });
+
+          // encrypted disks: guest state (VMGS) and the OS disk
+          const dw = (vm.w - 34) / 2;
+          [["VMGS", ["vtpm + boot state", "guest state", "state"], 0.35], ["OS disk", ["bound to the vtpm", "tpm-bound", "bound"], 0.55]].forEach(([name, subs, at], k) => {
+            const d = { x: vm.x + 12 + k * (dw + 10), y: diskY, w: dw, h: diskH }, open = ph === 4 && pp > at;
+            frame(ctx, d.x, d.y, d.w, d.h, { color: open ? C.ink : C.line, active: ph === 4 && Math.abs(pp - at) < 0.12 });
+            const ls = clamp(d.h * 0.32, 12, 20);
+            lock(ctx, d.x + d.w - ls - 10, d.y + 10, ls, open, open ? C.red : C.dim);
+            text(ctx, name, d.x + 10, d.y + f + 6, { size: f - 1 });
+            if (d.h > f + 26) text(ctx, pick(subs, d.w - 20, lo), d.x + 10, d.y + f + 24, { ...lo, color: C.faint });
+            if (d.h > f + 52) text(ctx, open ? "decrypted" : "encrypted", d.x + 10, d.y + d.h - 12, { ...lo, color: open ? C.red : C.dim });
+          });
+
+          // host and hypervisor sit outside the boundary
+          frame(ctx, host.x, host.y, host.w, host.h, { fill: C.fill, color: C.hair });
+          text(ctx, "Host · hypervisor", host.x + 12, host.y + host.h / 2 + 1, { size: f - 1, base: "middle", color: C.dim });
+          const nope = pick(["can't read guest memory or keys", "no access to keys", "no access"], host.w - 36 - measure(ctx, "Host · hypervisor", { size: f - 1 }), lo);
+          text(ctx, nope, host.x + host.w - 12, host.y + host.h / 2 + 1, { ...lo, align: "right", base: "middle", color: ph === 4 ? C.ink : C.faint });
+          const bx = host.x + host.w * (narrow ? 0.5 : 0.62), by = vm.y + vm.h;
+          line(ctx, [[bx, host.y - 2], [bx, by + 3]], ph === 4 ? C.ink : C.line, 1, [2, 3]);
+          const xs = 4, xc = ph === 4 ? C.red : C.line;
+          line(ctx, [[bx - xs, by - xs], [bx + xs, by + xs]], xc, 1.5); line(ctx, [[bx - xs, by + xs], [bx + xs, by - xs]], xc, 1.5);
+
+          // Microsoft Azure Attestation checks the evidence
+          frame(ctx, maa.x, maa.y, maa.w, maa.h, { active: ph === 1 || ph === 2 });
+          text(ctx, pick(["Azure Attestation", "Attestation", "MAA"], maa.w - 20, { size: f }), maa.x + 10, maa.y + f + 8, { size: f });
+          text(ctx, pick(["checks the evidence", "checks evidence", "verify"], maa.w - 20, lo), maa.x + 10, maa.y + f + 26, { ...lo, color: C.dim });
+          const checks = [["signed by amd", "amd signed"], ["type: sevsnpvm", "sevsnpvm"], ["azure-compliant-cvm", "compliant"], ["not debuggable", "no debug"]];
+          const tokH = f + 12, c0 = maa.y + f + 44, cr = narrow ? 16 : 19;
+          const nC = clamp(Math.floor((maa.y + maa.h - 12 - tokH - c0) / cr), 0, checks.length);
+          for (let k = 0; k < nC; k++) {
+            const y = c0 + k * cr, on = ph > 1 || (ph === 1 && pp > 0.5 + k * 0.1);
+            frame(ctx, maa.x + 10, y - 9, 10, 10, { color: on ? C.ink : C.hair });
+            if (on) tick(ctx, maa.x + 12, y - 2, 6, ph === 1 ? C.red : C.ink);
+            text(ctx, pick(checks[k], maa.w - 40, lo), maa.x + 28, y, { ...lo, color: on ? C.ink : C.faint });
+          }
+          if (ph >= 2) {
+            const ty = maa.y + maa.h - 10 - tokH;
+            frame(ctx, maa.x + 10, ty, maa.w - 20, tokH, { fill: ph === 2 ? C.hot : C.fill, color: ph === 2 ? C.red : C.line });
+            text(ctx, pick(["signed token · valid 8 h", "token · 8 h", "token"], maa.w - 36, lo), maa.x + 18, ty + tokH / 2 + 1, { ...lo, base: "middle" });
+          }
+
+          // Key Vault / Managed HSM releases the key only if the claims match its policy
+          frame(ctx, kv.x, kv.y, kv.w, kv.h, { active: ph === 3 });
+          text(ctx, pick(["Key Vault · Managed HSM", "Managed HSM", "Key Vault"], kv.w - 20, { size: f }), kv.x + 10, kv.y + f + 8, { size: f });
+          text(ctx, pick(["release policy", "policy"], kv.w - 20, lo), kv.x + 10, kv.y + f + 26, { ...lo, color: C.dim });
+          const pol = [["attestation-type = sevsnpvm", "type = sevsnpvm", "sevsnpvm"], ["compliance = azure-compliant-cvm", "azure-compliant-cvm", "compliant"]];
+          pol.forEach((opts, k) => {
+            const y = kv.y + f + 44 + k * cr;
+            if (y > kv.y + kv.h - 30) return;
+            const on = ph > 3 || (ph === 3 && pp > 0.38 + k * 0.08);
+            frame(ctx, kv.x + 10, y - 9, 10, 10, { color: on ? C.ink : C.hair });
+            if (on) tick(ctx, kv.x + 12, y - 2, 6, ph === 3 ? C.red : C.ink);
+            text(ctx, pick(opts, kv.w - 40, lo), kv.x + 28, y, { ...lo, color: on ? C.ink : C.faint });
+          });
+          const ks = 16, kyy = kv.y + kv.h - 16, held = !(ph === 3 && pp > 0.6) && ph !== 4;
+          key(ctx, kv.x + 12, kyy, ks, held ? C.ink : C.hair);
+          text(ctx, pick(["exportable · hsm-backed", "hsm-backed", "hsm"], kv.w - 44, lo), kv.x + 36, kyy + 4, { ...lo, color: C.faint });
+
+          // traffic between the VM and the two services
+          const ex = vm.x + vm.w + 6, ix = sx - 6;
+          const aY = maa.y + maa.h * 0.5, kY = Math.min(kv.y + kv.h * 0.42, vm.y + vm.h - 20);
+          arrow(ctx, ex, aY - 5, ix, aY - 5, ph === 1 ? C.ink : C.line);
+          arrow(ctx, ix, aY + 5, ex, aY + 5, ph === 2 ? C.ink : C.line);
+          arrow(ctx, ex, kY - 5, ix, kY - 5, ph === 3 && pp < 0.4 ? C.ink : C.line);
+          arrow(ctx, ix, kY + 5, ex, kY + 5, ph === 3 && pp >= 0.6 ? C.ink : C.line);
+          const label = (s, x, y) => { const t = pick(s, ix - ex - 8, { mono: true, size: 10 }); if (measure(ctx, t, { mono: true, size: 10 }) <= ix - ex - 4) text(ctx, t, x, y, { mono: true, size: 10, align: "center", color: C.red }); };
+          const mid = (ex + ix) / 2;
+          if (ph === 1) { const q = ease(pp * 1.8); pkt(ctx, lerp(ex, ix, q), aY - 5, 7, C.red); label(["evidence", "report"], mid, aY - 14); }
+          if (ph === 2) { const q = ease(pp * 1.6); pkt(ctx, lerp(ix, ex, q), aY + 5, 7, C.red); label(["token", "jwt"], mid, aY + 24); }
+          if (ph === 3 && pp < 0.4) { pkt(ctx, lerp(ex, ix, ease(pp / 0.4)), kY - 5, 7, C.red); label(["token", "jwt"], mid, kY - 14); }
+          if (ph === 3 && pp >= 0.6) {
+            const x = lerp(ix, ex, ease((pp - 0.6) / 0.35));
+            frame(ctx, x - 8, kY - 3, 16, 16, { color: C.red, fill: C.bg });
+            key(ctx, x - 6, kY + 5, 12, C.red);
+            label(["wrapped key", "wrapped"], mid, kY + 30);
+          }
+          ck.t++;
+        },
+      };
+    },
+
     // ---------- Honeypot network: every host is a honeypot ----------
     honeypot(canvas) {
       const ck = phases(150, 4);
@@ -1096,7 +1269,7 @@
   const ratioOf = (cv) => {
     const film = cv.dataset.film, phone = matchMedia("(max-width: 640px)").matches;
     if (cv.closest(".reel")) return phone && film === "robot" ? 1 : 16 / 9;
-    if (phone) return film === "aws" ? 1 : 4 / 3;
+    if (phone) return film === "aws" || film === "cvm" ? 1 : 4 / 3;
     return 2;
   };
   const sizeFig = (pg) => {
